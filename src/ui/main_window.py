@@ -9,10 +9,16 @@ from PySide6.QtWidgets import (
     QTableWidgetItem,
     QHeaderView,
     QLabel,
-    QSplitter
+    QSplitter,
+    QAbstractItemView
 )
 
 from PySide6.QtCore import Qt
+
+from PySide6.QtGui import (
+    QKeySequence,
+    QShortcut
+)
 
 from ass.parser import AssParser
 
@@ -61,6 +67,18 @@ class MainWindow(QMainWindow):
             "Terjemahkan"
         )
 
+        self.btn_save_translation = QPushButton(
+            "Simpan Terjemahan"
+        )
+
+        self.btn_commit = QPushButton(
+            "Commit"
+        )
+
+        self.btn_commit_next = QPushButton(
+            "Commit & Next"
+        )
+
         self.btn_open.clicked.connect(
             self.open_ass_file
         )
@@ -69,19 +87,53 @@ class MainWindow(QMainWindow):
             self.translate_subtitles
         )
 
+        self.btn_save_translation.clicked.connect(
+            self.save_translation
+        )
+
+        self.btn_commit.clicked.connect(
+            self.commit_current_translation
+        )
+
+        self.btn_commit_next.clicked.connect(
+            self.commit_and_next
+        )
+
+        # ======================
+        # Shortcut Button
+        # ======================
+
+        self.shortcut_commit_next = (
+            QShortcut(
+                QKeySequence(
+                    "Ctrl+Return"
+                ),
+                self
+            )
+        )
+
+        self.shortcut_commit_next.activated.connect(
+            self.commit_and_next
+        )
+
         # ======================
         # Subtitle Table
         # ======================
 
         self.table = QTableWidget()
 
-        self.table.setColumnCount(4)
+        self.table.setEditTriggers(
+            QAbstractItemView.NoEditTriggers
+        )
+
+        self.table.setColumnCount(5)
 
         self.table.setHorizontalHeaderLabels([
             "No",
             "Start",
             "End",
-            "Text"
+            "Original",
+            "Translation"
         ])
 
         self.table.verticalHeader().setVisible(False)
@@ -110,6 +162,11 @@ class MainWindow(QMainWindow):
             QHeaderView.Stretch
         )
 
+        self.table.horizontalHeader().setSectionResizeMode(
+            4,
+            QHeaderView.Stretch
+        )
+
         # ======================
         # Log Panel
         # ======================
@@ -129,6 +186,7 @@ class MainWindow(QMainWindow):
 
         self.style_label = QLabel("-")
         self.character_label = QLabel("-")
+        self.shortcut_hint = QLabel("Tip: Ctrl+Enter = Commit & Next")
 
         # ======================
         # Layout
@@ -152,6 +210,10 @@ class MainWindow(QMainWindow):
 
         detail_layout.addWidget(
             self.translation_text
+        )
+
+        detail_layout.addWidget(
+            self.shortcut_hint
         )
 
         detail_layout.addWidget(
@@ -197,6 +259,18 @@ class MainWindow(QMainWindow):
 
         layout.addWidget(
             self.btn_translate
+        )
+
+        layout.addWidget(
+            self.btn_save_translation
+        )
+
+        layout.addWidget(
+            self.btn_commit
+        )
+
+        layout.addWidget(
+            self.btn_commit_next
         )
 
         layout.addWidget(
@@ -249,15 +323,15 @@ class MainWindow(QMainWindow):
             self.table.setItem(
                 row,
                 0,
-                QTableWidgetItem(
-                    str(dialogue.index)
+                self.create_readonly_item(
+                    dialogue.index
                 )
             )
 
             self.table.setItem(
                 row,
                 1,
-                QTableWidgetItem(
+                self.create_readonly_item(
                     dialogue.start
                 )
             )
@@ -265,7 +339,7 @@ class MainWindow(QMainWindow):
             self.table.setItem(
                 row,
                 2,
-                QTableWidgetItem(
+                self.create_readonly_item(
                     dialogue.end
                 )
             )
@@ -273,8 +347,16 @@ class MainWindow(QMainWindow):
             self.table.setItem(
                 row,
                 3,
-                QTableWidgetItem(
+                self.create_readonly_item(
                     dialogue.clean_text
+                )
+            )
+
+            self.table.setItem(
+                row,
+                4,
+                self.create_readonly_item(
+                    dialogue.translation
                 )
             )
 
@@ -378,4 +460,101 @@ class MainWindow(QMainWindow):
             f"Translated {len(translations)} subtitles"
         )
 
+        self.populate_table(
+            self.dialogues
+        )
+
         self.on_row_selected()
+
+
+    def save_translation(self):
+
+        row = self.table.currentRow()
+
+        if row < 0:
+            return
+
+        dialogue = self.dialogues[row]
+
+        dialogue.translation = (
+            self.translation_text.toPlainText()
+        )
+
+        self.populate_table(
+            self.dialogues
+        )
+
+        self.table.selectRow(row)
+
+        self.log.append(
+            f"Saved File: {self.current_file}"
+        )
+    
+
+    def create_readonly_item(
+        self,
+        text
+    ):
+
+        item = QTableWidgetItem(
+            str(text)
+        )
+
+        item.setFlags(
+            item.flags() & ~Qt.ItemIsEditable
+        )
+
+        return item
+    
+   
+    def commit_current_translation(self):
+
+        row = self.table.currentRow()
+
+        if row < 0:
+            return
+
+        translation = (
+            self.translation_text.toPlainText()
+        )
+
+        dialogue = self.dialogues[row]
+
+        dialogue.translation = translation
+
+        item = self.table.item(
+            row,
+            4
+        )
+
+        if item:
+            item.setText(
+                translation
+            )
+
+        self.log.append(
+            f"Committed line #{row + 1}"
+        )
+    
+
+    def commit_and_next(self):
+
+        row = self.table.currentRow()
+
+        if row < 0:
+            return
+
+        self.commit_current_translation()
+
+        next_row = row + 1
+
+        if next_row >= len(
+            self.dialogues
+        ):
+            return
+
+        self.table.selectRow(
+            next_row
+        )
+
+        self.translation_text.setFocus()
